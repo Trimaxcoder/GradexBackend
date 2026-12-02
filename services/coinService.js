@@ -7,6 +7,11 @@ const COINS_PER_CORRECT = 10;
 const PERFECT_BONUS = 50;
 const QUIZ_DAILY_CAP = 300;
 
+// ── Friend challenge reward rules ────────────────────────────────────────────
+const CHALLENGE_WIN = 50;
+const CHALLENGE_DRAW = 20;
+const CHALLENGE_DAILY_CAP = 100;
+
 // "Today" starts at midnight Nigerian time (UTC+1, no daylight saving).
 const DAY_MS = 24 * 60 * 60 * 1000;
 const WAT_MS = 60 * 60 * 1000;
@@ -81,4 +86,28 @@ async function awardQuiz(userId, quizId, correct, total) {
   };
 }
 
-module.exports = { getBalance, credit, getQuizCoinInfo, awardQuiz };
+/**
+ * Pays the reward for a finished friend challenge (once per challenge, capped
+ * per day). outcome: "win" | "draw" | "loss". Losing never costs coins.
+ * eligible = false pays nothing (used when a match ended almost at once).
+ */
+async function awardChallenge(userId, challengeId, outcome, eligible = true) {
+  const earned = !eligible ? 0 : outcome === "win" ? CHALLENGE_WIN : outcome === "draw" ? CHALLENGE_DRAW : 0;
+  const usedBefore = await earnedToday(userId, "challenge");
+  const room = Math.max(0, CHALLENGE_DAILY_CAP - usedBefore);
+  const wanted = Math.min(earned, room);
+
+  const { duplicate } = await credit({ userId, amount: wanted, reason: "challenge", refId: challengeId });
+  const granted = duplicate ? 0 : wanted;
+  const balance = await getBalance(userId);
+
+  return {
+    earned,
+    granted,
+    dailyCap: CHALLENGE_DAILY_CAP,
+    dailyRemaining: Math.max(0, CHALLENGE_DAILY_CAP - (usedBefore + granted)),
+    balance,
+  };
+}
+
+module.exports = { getBalance, credit, getQuizCoinInfo, awardQuiz, awardChallenge };

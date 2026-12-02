@@ -73,16 +73,34 @@ function decrypt(token) {
   return JSON.parse(out.toString('utf8'));
 }
 
-// ---- start a quiz ----
-async function startQuiz(userId, { category, difficulty } = {}) {
-  const raw = await takeQuestions(category, difficulty, QUESTIONS_PER_QUIZ);
-  const answers = [];
-  const questions = raw.map((r) => {
+// ---- a full set of questions WITH the correct answer (server side only) ----
+// Used by solo quizzes and by friend challenges.
+// Returns [{ question, options, correctIndex, category, difficulty }]
+async function getQuestionSet(category, difficulty, count = QUESTIONS_PER_QUIZ) {
+  const raw = await takeQuestions(category, difficulty, count);
+  return raw.map((r) => {
     const correct = dec(r.correct_answer);
     const options = shuffle([correct, ...r.incorrect_answers.map(dec)]);
-    answers.push(options.indexOf(correct));
-    return { question: dec(r.question), options, category: dec(r.category), difficulty: r.difficulty };
+    return {
+      question: dec(r.question),
+      options,
+      correctIndex: options.indexOf(correct),
+      category: dec(r.category),
+      difficulty: r.difficulty,
+    };
   });
+}
+
+// ---- start a quiz ----
+async function startQuiz(userId, { category, difficulty } = {}) {
+  const set = await getQuestionSet(category, difficulty, QUESTIONS_PER_QUIZ);
+  const answers = set.map((q) => q.correctIndex);
+  const questions = set.map(({ question, options, category: cat, difficulty: diff }) => ({
+    question,
+    options,
+    category: cat,
+    difficulty: diff,
+  }));
   const quizId = crypto.randomUUID();
   const token = encrypt({ uid: String(userId), quizId, iat: Date.now(), answers });
   return { quizId, timePerQuestionMs: QUESTION_TIME_MS, questions, token };
@@ -123,4 +141,10 @@ function scoreQuiz(userId, token, submitted) {
   return { quizId: t.quizId, total: n, correct: correctCount, score, bestStreak, perQuestion };
 }
 
-module.exports = { getCategories, startQuiz, scoreQuiz };
+module.exports = {
+  getCategories,
+  getQuestionSet,
+  startQuiz,
+  scoreQuiz,
+  QUESTION_TIME_MS,
+};

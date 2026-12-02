@@ -23,6 +23,7 @@ const { startRetentionJob } = require("../utils/retention");
 const { REACTIONS, groupReactions } = require("../utils/reactions");
 const { resolveMentions } = require("../utils/mentions");
 const { registerCallHandlers, startCallCleanup } = require("./calls");
+const { registerChallengeHandlers } = require("./challenges");
 
 const isId = mongoose.isValidObjectId;
 
@@ -235,8 +236,9 @@ function initSocket(httpServer) {
       }),
     );
 
-    // ── Voice and video calls (see socket/calls.js) ───────────────────────────
+    // ── Voice and video calls and game challenge (see socket/calls.js) ───────────────────────────
     registerCallHandlers({ io, socket, handle });
+    registerChallengeHandlers({ io, socket, handle });
 
     // ── Join / leave a class room ─────────────────────────────────────────────
     socket.on(
