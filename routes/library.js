@@ -8,8 +8,9 @@
 //   GET    /api/library                 search (published files)  ?kind=&q=&school=&department=&level=&session=&mine=1&skip=
 //   GET    /api/library/queue           files waiting for a course rep / the superadmin
 //   GET    /api/library/usage           storage used so far (superadmin only)
+//   GET    /api/library/filters         schools and sessions that have files (for the filter screen)
 //   GET    /api/library/:id             one file's details
-//   GET    /api/library/:id/file        a 5-minute link to view or download the file
+//   GET    /api/library/:id/file        a 5-minute link to view the file (?download=1 to save it)
 //   POST   /api/library/:id/report      report a file (3 reports hide it)
 //   PUT    /api/library/:id/review      { action: 'approve' | 'reject' }  reps / superadmin
 //   DELETE /api/library/:id             uploader, a rep of that school, or the superadmin
@@ -376,6 +377,29 @@ router.get(
   }),
 );
 
+// Which schools and sessions have published files (for the filter screen)
+router.get(
+  "/filters",
+  listLimiter,
+  wrap(async (req, res) => {
+    const schools = await LibraryItem.aggregate([
+      { $match: { status: "published" } },
+      { $group: { _id: "$schoolKey", name: { $first: "$school" }, count: { $sum: 1 } } },
+      { $sort: { count: -1 } },
+      { $limit: 200 },
+    ]);
+    const sessions = await LibraryItem.distinct("session", {
+      status: "published",
+      session: { $ne: "" },
+    });
+    res.json({
+      success: true,
+      schools: schools.map((s) => ({ name: s.name, count: s.count })),
+      sessions: sessions.sort().reverse().slice(0, 30),
+    });
+  }),
+);
+
 // How much of the free storage is used (superadmin only)
 router.get(
   "/usage",
@@ -415,7 +439,12 @@ router.get(
       return fail(res, 404, "File not found.");
     }
 
-    const url = await storage.presignDownload(item.fileKey, { expiresIn: 300 });
+    const wantsDownload = req.query.download === "1";
+    const saveAs = `${item.courseKey}-${item.session ? item.session.replace("/", "-") : item.kind}.${item.ext}`;
+    const url = await storage.presignDownload(item.fileKey, {
+      expiresIn: 300,
+      download: wantsDownload ? saveAs : undefined,
+    });
 
     if (item.status === "published" && String(item.uploader) !== String(req.user._id)) {
       LibraryItem.updateOne({ _id: item._id }, { $inc: { downloads: 1 } }).catch(() => {});

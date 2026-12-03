@@ -62,9 +62,13 @@ function uploadHeaders(mime) {
   return h;
 }
 
-/** A link that lets the phone read [key] for a few minutes. */
-async function presignDownload(key, { expiresIn = 300 } = {}) {
-  const data = check(await store().createSignedUrl(key, expiresIn), "download link");
+/**
+ * A link that lets the phone read [key] for a few minutes.
+ * With [download] (a file name) the browser saves the file instead of showing it.
+ */
+async function presignDownload(key, { expiresIn = 300, download } = {}) {
+  const options = download ? { download } : undefined;
+  const data = check(await store().createSignedUrl(key, expiresIn, options), "download link");
   return data.signedUrl;
 }
 
