@@ -105,6 +105,7 @@ app.use('/api/forms', require('./routes/forms'));
 app.use('/api/polls', require('./routes/polls'));
 app.use('/api/guest', require('./routes/guestAuth'));
 app.use('/api/quiz', require('./routes/quiz'));
+app.use('/api/library', require('./routes/library'));
 
 // ── 404 & Error Handlers ──────────────────────────────────────────────────────
 app.use(notFound);
