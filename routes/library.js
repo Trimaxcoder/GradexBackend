@@ -47,7 +47,17 @@ const KINDS = ["past_question", "course_pdf"];
 
 // The free Supabase plan has about 1 GB of storage. New uploads are refused
 // before that is reached (change with LIBRARY_MAX_TOTAL_BYTES on Render).
-const MAX_TOTAL_BYTES = Number(process.env.LIBRARY_MAX_TOTAL_BYTES) || 900 * 1024 * 1024;
+// A value under 50 MB is almost certainly a mistake (for example "900" typed
+// meaning 900 MB), so it is ignored and the default is used.
+const DEFAULT_TOTAL_BYTES = 900 * 1024 * 1024;
+const envTotal = Number(process.env.LIBRARY_MAX_TOTAL_BYTES);
+const MAX_TOTAL_BYTES =
+  Number.isFinite(envTotal) && envTotal >= 50 * 1024 * 1024 ? envTotal : DEFAULT_TOTAL_BYTES;
+if (process.env.LIBRARY_MAX_TOTAL_BYTES && MAX_TOTAL_BYTES === DEFAULT_TOTAL_BYTES) {
+  console.warn(
+    `LIBRARY_MAX_TOTAL_BYTES="${process.env.LIBRARY_MAX_TOTAL_BYTES}" is too small to be right (it is in bytes). Using 900 MB.`,
+  );
+}
 
 // ── Small helpers ────────────────────────────────────────────────────────────
 const fail = (res, status, message) => res.status(status).json({ success: false, message });
@@ -177,7 +187,11 @@ router.post(
     if (!Number.isInteger(size) || size <= 0) return fail(res, 400, "Invalid file size.");
     if (size > MAX_BYTES) return fail(res, 400, "The file is bigger than 15 MB.");
 
-    if ((await usedBytes()) + size > MAX_TOTAL_BYTES) {
+    const used = await usedBytes();
+    if (used + size > MAX_TOTAL_BYTES) {
+      console.warn(
+        `Library full check refused an upload: used=${used} bytes, file=${size} bytes, limit=${MAX_TOTAL_BYTES} bytes`,
+      );
       return fail(res, 503, "The library is full right now. Please try again later.");
     }
 
